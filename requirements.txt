@@ -1,11 +1,12 @@
+# Canonical app (streamlit_app.py)
+streamlit
+google-genai
+pypdf
+Pillow
+# Experimental API variant (main.py + app.py)
 fastapi
 uvicorn
 pydantic
 pyjwt
 python-dotenv
-google-generativeai
-streamlit
-pypdf
-Pillow
 requests
-gTTS
