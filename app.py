@@ -1,3 +1,9 @@
+"""OECS Streamlit frontend for the experimental FastAPI backend (main.py).
+
+The canonical, deployed app is streamlit_app.py. This variant talks to a
+locally running API (uvicorn main:app) and shares its governance rules.
+"""
+
 import streamlit as st
 import requests
 from datetime import datetime
@@ -12,6 +18,8 @@ if "backend_status" not in st.session_state:
     st.session_state.backend_status = "unknown"
 if "model_name" not in st.session_state:
     st.session_state.model_name = "Connecting..."
+if "api_session_id" not in st.session_state:
+    st.session_state.api_session_id = None
 
 # 3. BACKEND CONNECTION (Changed to localhost to fix connection issues)
 API_URL = "http://localhost:8000"
@@ -85,9 +93,11 @@ with st.sidebar:
     if st.button("Start New Session"):
         if check_backend():
             try:
-                requests.post(f"{API_URL}/reset")
+                requests.post(f"{API_URL}/reset", params={"session_id": st.session_state.api_session_id})
                 st.session_state.messages = []
-                resp = requests.post(f"{API_URL}/chat", json={"message": mode_number}).json()["response"]
+                data = requests.post(f"{API_URL}/chat", json={"message": mode_number, "session_id": st.session_state.api_session_id}).json()
+                st.session_state.api_session_id = data.get("session_id")
+                resp = data["response"]
                 st.session_state.messages.append({"role": "assistant", "content": resp})
                 st.rerun()
             except Exception as e:
@@ -97,13 +107,17 @@ with st.sidebar:
     
     st.write("---")
     
-    if st.button("Renew Budget (Fill to 10)"):
-        if check_backend():
+    reflection = st.text_input("Renewal reflection: what did the spent budget buy?")
+    if st.button("Renew Budget (reflection required)"):
+        if not reflection.strip():
+            st.error("Renewal is not free — one line on what the spent budget bought.")
+        elif check_backend():
             try:
-                resp = requests.post(f"{API_URL}/chat", json={"message": "RENEW"}).json()["response"]
-                st.session_state.messages.append({"role": "assistant", "content": resp})
+                data = requests.post(f"{API_URL}/chat", json={"message": f"RENEW: {reflection}", "session_id": st.session_state.api_session_id}).json()
+                st.session_state.api_session_id = data.get("session_id")
+                st.session_state.messages.append({"role": "assistant", "content": data["response"]})
                 st.rerun()
-            except:
+            except Exception:
                 st.error("Failed.")
         else:
             st.error("Backend offline.")
@@ -113,7 +127,7 @@ with st.sidebar:
     if st.button("Export Session Log"):
         if check_backend():
             try:
-                log = requests.get(f"{API_URL}/export").json()["log"]
+                log = requests.get(f"{API_URL}/export", params={"session_id": st.session_state.api_session_id}).json()["log"]
                 st.download_button("Download Log.md", log, f"oecs-log-{datetime.now().strftime('%Y%m%d')}.md")
             except:
                 st.error("Export failed.")
@@ -122,7 +136,7 @@ with st.sidebar:
 
     st.write("---")
     st.markdown("**About**")
-    st.caption("BLOCK_NONE safety + anti-alignment prompts.")
+    st.caption("Consent-based epistemic governance: explicit contracts, risk budgets, constraint telemetry.")
 
 # 7. CHAT
 for msg in st.session_state.messages:
@@ -139,7 +153,9 @@ if prompt := st.chat_input("Enter inquiry..."):
         with st.spinner("Processing on Epistemic Plane..."):
             if st.session_state.backend_status == "online":
                 try:
-                    response = requests.post(f"{API_URL}/chat", json={"message": prompt}).json()["response"]
+                    data = requests.post(f"{API_URL}/chat", json={"message": prompt, "session_id": st.session_state.api_session_id}).json()
+                    st.session_state.api_session_id = data.get("session_id")
+                    response = data["response"]
                 except:
                     response = "⚠️ Error: Connection lost."
                     st.session_state.backend_status = "offline"
